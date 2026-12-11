@@ -54,42 +54,18 @@
 - (NSUInteger)countByEnumeratingWithState:(NSFastEnumerationState *)state objects:(__unsafe_unretained id[])stackbuf count:(NSUInteger)len {
 	NSCParameterAssert(len > 0);
 
-	if (state->state >= self.backingArray.count) {
-		// Enumeration has completed.
-		return 0;
-	}
+	NSArray *array = self.backingArray;
+	NSUInteger startIndex = state->state == 0 ? self.offset : state->state;
+	NSUInteger count = array.count;
+	if (startIndex >= count) return 0;
 
-	if (state->state == 0) {
-		state->state = self.offset;
-
-		// Since a sequence doesn't mutate, this just needs to be set to
-		// something non-NULL.
-		state->mutationsPtr = state->extra;
-	}
-
+	NSUInteger batchCount = MIN(len, count - startIndex);
+	[array getObjects:stackbuf range:NSMakeRange(startIndex, batchCount)];
 	state->itemsPtr = stackbuf;
-
-	NSUInteger startIndex = state->state;
-	NSUInteger index = 0;
-
-	for (id value in self.backingArray) {
-		// Constructing an index set for -enumerateObjectsAtIndexes: can actually be
-		// slower than just skipping the items we don't care about.
-		if (index < startIndex) {
-			++index;
-			continue;
-		}
-
-		stackbuf[index - startIndex] = value;
-
-		++index;
-		if (index - startIndex >= len) break;
-	}
-
-	NSCAssert(index > startIndex, @"Final index (%lu) should be greater than start index (%lu)", (unsigned long)index, (unsigned long)startIndex);
-
-	state->state = index;
-	return index - startIndex;
+	// The backing array is immutable throughout enumeration.
+	state->mutationsPtr = state->extra;
+	state->state = startIndex + batchCount;
+	return batchCount;
 }
 
 #pragma clang diagnostic push
