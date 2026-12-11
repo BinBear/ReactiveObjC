@@ -7,7 +7,7 @@
 //
 
 #import "RACSubject.h"
-#import <ReactiveObjC/EXTScope.h>
+#import <ReactiveObjC/RACEXTScope.h>
 #import "RACCompoundDisposable.h"
 #import "RACPassthroughSubscriber.h"
 
@@ -15,7 +15,7 @@
 
 // Contains all current subscribers to the receiver.
 //
-// This should only be used while synchronized on `self`.
+// Synchronize on this array when accessing its contents.
 @property (nonatomic, strong, readonly) NSMutableArray *subscribers;
 
 // Contains all of the receiver's subscriptions to other signals.
@@ -78,12 +78,24 @@
 }
 
 - (void)enumerateSubscribersUsingBlock:(void (^)(id<RACSubscriber> subscriber))block {
-	NSArray *subscribers;
-	@synchronized (self.subscribers) {
-		subscribers = [self.subscribers copy];
+	NSMutableArray *subscribers = self.subscribers;
+	NSArray *snapshot = nil;
+	id<RACSubscriber> onlySubscriber = nil;
+	@synchronized (subscribers) {
+		NSUInteger count = subscribers.count;
+		if (count == 0) return;
+		if (count == 1) {
+			onlySubscriber = subscribers.firstObject;
+		} else {
+			snapshot = [subscribers copy];
+		}
 	}
 
-	for (id<RACSubscriber> subscriber in subscribers) {
+	if (onlySubscriber != nil) {
+		block(onlySubscriber);
+		return;
+	}
+	for (id<RACSubscriber> subscriber in snapshot) {
 		block(subscriber);
 	}
 }
